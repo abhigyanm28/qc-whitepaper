@@ -1,0 +1,63 @@
+split:
+  train_ratio: 0.70
+  val_ratio: 0.15
+  test_ratio: 0.15
+  strict_chronological: true
+
+runtime:
+  reuse_checkpoints: true
+  skip_training_if_checkpoint_exists: true
+  reuse_processed_data_if_available: true
+
+stage_a:
+  enabled: true
+  batch_size: 32
+  epochs: 70
+  learning_rate: 0.001
+  weight_decay: 1.0e-5
+  early_stopping_patience: 15
+  gradient_clip: 1.0
+
+stage_b:
+  enabled: true
+  epochs: 5
+  max_train_groups: 900
+  max_val_groups: 200
+  max_test_groups: 200
+  learning_rate_bid_ask: 0.001
+  learning_rate_weight_decoder: 0.001
+  weight_decay: 1.0e-5
+  gradient_clip: 1.0
+  loss_weights:
+    bid_ask: 1.0
+    parity: 0.1
+    wmc_fit: 1.0
+    entropy: 0.01
+    martingale: 0.05
+
+stage_c:
+  enabled: true
+  epochs: 1
+  learning_rate_joint: 0.0002
+  weight_decay: 1.0e-5
+  gradient_clip: 1.0
+  freeze_decoder: false
+  loss_weights:
+    vae: 1.0
+    bid_ask: 1.0
+    parity: 0.1
+    wmc_fit: 1.0
+    entropy: 0.01
+    martingale: 0.05
+
+hardware:
+  device: auto
+  num_workers: 0
+  pin_memory: false
+
+artifacts:
+  checkpoint_dir: artifacts/checkpoints
+  stage_a_checkpoint: artifacts/checkpoints/stage_a_vae.pt
+  stage_b_checkpoint: artifacts/checkpoints/stage_b_pricing.pt
+  stage_c_checkpoint: artifacts/checkpoints/stage_c_joint.pt
+  scaler_file: artifacts/checkpoints/scalers.pkl

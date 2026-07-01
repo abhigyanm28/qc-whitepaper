@@ -1,0 +1,38 @@
+model:
+  latent_dim: 4
+
+surface_vae:
+  encoder_hidden_dims: [256, 128, 64, 32]
+  decoder_hidden_dims: [128, 64, 64]
+  activation: elu
+  dropout: 0.1
+  use_batch_norm: true
+  beta_kl: 5.0e-5
+  lambda_smoothness: 0.01
+
+bid_ask_head:
+  hidden_dims: [128, 64]
+  activation: gelu
+  dropout: 0.1
+  use_layer_norm: true
+
+weight_decoder:
+  hidden_dims: [128, 256]
+  activation: elu
+  dropout: 0.1
+  num_paths: 2000
+
+monte_carlo:
+  model: geometric_brownian
+  num_paths: 2000
+  num_steps: 126
+  dt: 0.007936507936507936
+  seed: 42
+
+baselines:
+  black_scholes: true
+  sabr: true
+  heston: true
+  heston_num_paths: 400
+  heston_num_steps: 80
+  heston_max_calibration_iter: 10
