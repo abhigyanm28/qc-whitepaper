@@ -1,142 +1,85 @@
-# Deep Weighted Monte Carlo (Refactored, Real-Data-Only)
+# Deep Weighted Monte Carlo
 
-This repository is now structured around the same core objective:
+Deep Weighted Monte Carlo is a real-data option-pricing pipeline that learns implied-volatility surfaces, maps them into latent representations, decodes path weights, and prices vanilla and exotic options with a weighted Monte Carlo engine.
 
-`Real implied-vol surface learning -> latent representation -> neural weight decoder -> weighted Monte Carlo -> vanilla + exotic pricing`
+## Overview
 
-The repository is intended to stay source-only on GitHub: generated artifacts, raw/cached data, logs, and local environment folders are ignored and recreated when you run the pipeline.
+The project is organized around five stages:
 
-## What This Refactor Changes
+1. Real market data ingestion and canonical schema normalization.
+2. Implied-volatility surface construction.
+3. Staged model training with a VAE, bid/ask head, and weight decoder.
+4. Baseline pricing and no-arbitrage evaluation.
+5. Reporting of results, diagnostics, and figures.
 
-- Removes synthetic fallback from the main pipeline.
-- Enforces a canonical options market schema.
-- Uses strict chronological splits for train/val/test.
-- Implements staged training:
-  - Stage A: VAE surface learning.
-  - Stage B: Frozen encoder, train bid/ask + weight decoder.
-  - Stage C: Joint low-LR fine-tuning.
-- Adds benchmark comparison (Black-Scholes, SABR, Heston MC baseline).
-- Adds no-arbitrage diagnostics.
+## Project Structure
 
-## Repository Layout
+- `configs/`: YAML configuration for data, models, training, and evaluation.
+- `src/data/`: ingestion, schema validation, surface building, and datasets.
+- `src/models/`: VAE surface model, bid/ask head, weight decoder, Monte Carlo engine, and baselines.
+- `src/training/`: stage-wise losses and orchestrated training.
+- `src/eval/`: metrics, arbitrage checks, and evaluation utilities.
+- `scripts/`: command-line helpers for data collection, coverage reporting, and pipeline execution.
+- `main.py`: top-level entrypoint for the full pipeline.
 
-- `configs/`
-  - `data.yaml`: ingestion, schema, surface grid settings.
-  - `model.yaml`: deep architecture and MC settings.
-  - `train.yaml`: stage-wise training configuration.
-  - `eval.yaml`: metrics, bucketing, diagnostics outputs.
-- `src/data/`
-  - `free_data_ingestion.py`: free data ingestion (yfinance snapshots + OnclickMedia historical backfill + free risk-free rate).
-  - `schema.py`: canonical schema validation and call/put pairing.
-  - `surface_builder.py`: per-date implied-vol surface construction.
-  - `dataset.py`: datasets for Stage A/B/C.
-- `src/models/`
-  - `vae_surface.py`: deep encoder + pointwise decoder VAE.
-  - `bid_ask_head.py`: multitask call/put bid-ask head.
-  - `weight_decoder.py`: latent-to-path-weights network.
-  - `monte_carlo.py`: weighted MC engine for vanilla and barrier options.
-  - `baselines.py`: Black-Scholes, SABR, Heston-MC baselines.
-- `src/training/`
-  - `losses.py`: VAE + parity + WMC loss components.
-  - `stage_a_vae.py`, `stage_b_pricing.py`, `stage_c_joint.py`.
-  - `orchestrator.py`: staged training orchestration.
-- `src/eval/`
-  - `metrics.py`: MAPE/RMSE/MAE/PE5/PE10/correlation.
-  - `arbitrage_checks.py`: parity/butterfly/calendar/spread diagnostics.
-  - `evaluator.py`: model and baseline evaluation.
-- `scripts/`
-  - `collect_free_data.py`: ingestion-only run.
-  - `data_coverage_report.py`: snapshot coverage readiness report.
-  - `run_pipeline.py`: full end-to-end run.
-- `main.py`: top-level pipeline entrypoint.
+## Getting Started
 
-## Free Data Workflow
-
-### 1) Install dependencies
+Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### 2) Collect free real data
+Collect free market data:
 
 ```bash
 python scripts/collect_free_data.py
 ```
 
-This uses:
-- `yfinance` options chain snapshot (free, latest market date).
-- `OnclickMedia` free historical option-chain snapshots (auto-backfill past dates).
-- FRED CSV endpoint for risk-free rate (free).
-- Cached snapshots from `data/raw/yfinance/*.parquet` and `data/raw/onclickmedia/*.parquet` are automatically merged.
-
-Check coverage:
+Check dataset coverage:
 
 ```bash
 python scripts/data_coverage_report.py
 ```
 
-### 3) Build enough date history
-
-The full research pipeline enforces strict chronological splitting.
-
-By default, `configs/data.yaml` requires at least `30` unique trade dates.
-The collector now tries to reach this automatically by pulling historical dates from free sources.
-
-Why this is needed:
-- The pipeline must have enough distinct market dates to avoid leakage in chronological train/val/test splits.
-- Backfill is configured in `configs/data.yaml` under `data.historical_backfill`.
-- If needed, run `python scripts/collect_free_data.py` again to continue filling cache.
-
-Quick run option:
-- Set `data.min_unique_trade_dates_for_training: 1` for an immediate smoke run.
-- Restore it to `30` (or higher) for publication-grade research.
-
-### 4) Run full pipeline
+Run the full pipeline:
 
 ```bash
 python main.py
 ```
 
-Outputs:
-- `artifacts/results/evaluation_results.json`
-- `artifacts/results/arbitrage_diagnostics.json`
-- `artifacts/results/bucketed_metrics.json`
-- `artifacts/results/test_predictions.parquet`
-- `artifacts/results/training_histories.json`
+## Data Sources
 
-## Canonical Market Schema
+The ingestion pipeline merges free option data from Yahoo Finance snapshots, OnclickMedia historical snapshots, and a free risk-free-rate source. Cached snapshots are stored locally and reused when available.
+
+## Canonical Schema
 
 Required fields:
-- `trade_date, underlying, expiry, strike, option_type`
-- `bid, ask, mid, volume, open_interest`
-- `underlying_spot, r`
+
+- `trade_date`, `underlying`, `expiry`, `strike`, `option_type`
+- `bid`, `ask`, `mid`, `volume`, `open_interest`
+- `underlying_spot`, `r`
 
 Optional fields:
-- `implied_volatility, greeks, dividend_yield`
 
-Pairing rule:
-- Call/put pairs are matched strictly on exact
-  `(trade_date, underlying, expiry, strike)`.
+- `implied_volatility`
+- `greeks`
+- `dividend_yield`
 
-## Metrics and Diagnostics
+Call and put pairs are matched on exact `(trade_date, underlying, expiry, strike)` keys.
 
-Primary regression metrics:
-- `MAPE, RMSE, MAE, PE5, PE10, Correlation`
+## Outputs
 
-Reporting:
-- by moneyness bucket
-- by maturity bucket
+The pipeline writes results under `artifacts/results/` and model checkpoints under `artifacts/checkpoints/`.
 
-No-arbitrage diagnostics:
-- put-call parity gap
-- butterfly convexity checks
-- calendar monotonicity checks
-- spread sanity
-- martingale diagnostic (from weighted paths)
+Typical outputs include:
 
-## Important Practical Note
+- `evaluation_results.json`
+- `arbitrage_diagnostics.json`
+- `bucketed_metrics.json`
+- `test_predictions.parquet`
+- `training_histories.json`
 
-This pipeline is real-data-only for training and evaluation.
-It does **not** fabricate synthetic market samples when data is missing.
-If data coverage is insufficient, the run stops with an explicit error so results remain defensible.
+## Notes
+
+Generated artifacts, cached raw data, logs, and local environment folders are ignored in Git and recreated by the pipeline as needed.
